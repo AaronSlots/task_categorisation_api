@@ -9,8 +9,19 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace TaskCategorisation.Api.Auth;
 
-/// <summary>Outcome of authenticating a request: either the caller's Entra object ID or a ready-made error response.</summary>
-public sealed record AuthResult(Guid UserId, IActionResult? Failure)
+/// <summary>
+/// Outcome of authenticating a request: either the caller's Entra object ID (plus token details that extended
+/// deployments use) or a ready-made error response.
+/// </summary>
+public sealed record AuthResult(
+    Guid UserId,
+    IActionResult? Failure,
+    Guid TenantId = default,
+    string? DisplayName = null,
+    string? Email = null,
+    IReadOnlyList<string>? AppRoles = null,
+    IReadOnlyList<string>? Groups = null,
+    IReadOnlyList<string>? DirectoryRoles = null)
 {
     public bool Succeeded => Failure is null;
 }
@@ -22,7 +33,8 @@ public interface IEntraAuthenticator
 
 /// <summary>
 /// Validates Microsoft Entra v2 access tokens issued for this API. The user ID is the token's immutable
-/// <c>oid</c> claim; it is never accepted from the client.
+/// <c>oid</c> claim; it is never accepted from the client. With <c>ENTRA_MULTITENANT=true</c> tokens from any work or
+/// school tenant are accepted (the app registration must then be multi-tenant) and each token's issuer must match its own <c>tid</c>.
 /// </summary>
 public sealed class EntraAuthenticator : IEntraAuthenticator
 {
@@ -30,17 +42,28 @@ public sealed class EntraAuthenticator : IEntraAuthenticator
 
     private readonly ConfigurationManager<OpenIdConnectConfiguration> _configuration;
     private readonly JsonWebTokenHandler _handler = new();
-    private readonly string _issuer;
+    private const string PersonalAccountTenant = "9188040d-6c67-4c5b-b112-36a304b66dad";
+
+    private readonly string? _issuer;
     private readonly string[] _audiences;
 
     public EntraAuthenticator(IConfiguration configuration)
     {
-        var tenantId = Required(configuration, "ENTRA_TENANT_ID");
         var clientId = Required(configuration, "ENTRA_API_CLIENT_ID");
-        _issuer = $"https://login.microsoftonline.com/{tenantId}/v2.0";
         _audiences = [clientId, $"api://{clientId}"];
+        string metadataTenant;
+        if (string.Equals(configuration["ENTRA_MULTITENANT"], "true", StringComparison.OrdinalIgnoreCase))
+        {
+            metadataTenant = "organizations";
+        }
+        else
+        {
+            metadataTenant = Required(configuration, "ENTRA_TENANT_ID");
+            _issuer = $"https://login.microsoftonline.com/{metadataTenant}/v2.0";
+        }
+
         _configuration = new ConfigurationManager<OpenIdConnectConfiguration>(
-            $"{_issuer}/.well-known/openid-configuration",
+            $"https://login.microsoftonline.com/{metadataTenant}/v2.0/.well-known/openid-configuration",
             new OpenIdConnectConfigurationRetriever(),
             new HttpDocumentRetriever { RequireHttps = true });
     }
@@ -57,6 +80,7 @@ public sealed class EntraAuthenticator : IEntraAuthenticator
         var result = await _handler.ValidateTokenAsync(header["Bearer ".Length..].Trim(), new TokenValidationParameters
         {
             ValidIssuer = _issuer,
+            IssuerValidator = _issuer is null ? ValidateTenantIssuer : null,
             ValidAudiences = _audiences,
             IssuerSigningKeys = oidcConfiguration.SigningKeys,
             ValidateIssuerSigningKey = true,
@@ -80,8 +104,31 @@ public sealed class EntraAuthenticator : IEntraAuthenticator
             return Challenge(request, "invalid_token", "The access token has no user object ID.");
         }
 
-        return new AuthResult(userId, null);
+        var tenantId = Guid.TryParse(identity.FindFirst("tid")?.Value, out var tid) ? tid : Guid.Empty;
+        return new AuthResult(
+            userId, null, tenantId,
+            identity.FindFirst("name")?.Value,
+            identity.FindFirst("preferred_username")?.Value ?? identity.FindFirst("email")?.Value,
+            Values(identity, "roles"), Values(identity, "groups"), Values(identity, "wids"));
     }
+
+    // Multi-tenant mode: the signing keys are shared, so the issuer is only trusted when it names the token's own tenant.
+    private static string ValidateTenantIssuer(string issuer, SecurityToken token, TokenValidationParameters parameters)
+    {
+        if (token is JsonWebToken jwt
+            && jwt.TryGetPayloadValue<string>("tid", out var tid)
+            && Guid.TryParse(tid, out _)
+            && !string.Equals(tid, PersonalAccountTenant, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(issuer, $"https://login.microsoftonline.com/{tid}/v2.0", StringComparison.OrdinalIgnoreCase))
+        {
+            return issuer;
+        }
+
+        throw new SecurityTokenInvalidIssuerException("The token issuer is not an Entra work or school tenant.") { InvalidIssuer = issuer };
+    }
+
+    private static string[] Values(ClaimsIdentity identity, string type) =>
+        identity.FindAll(type).Select(claim => claim.Value).ToArray();
 
     private static AuthResult Challenge(HttpRequest request, string error, string description, int status = StatusCodes.Status401Unauthorized)
     {

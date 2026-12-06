@@ -33,6 +33,7 @@ Request and response bodies, validation limits, examples and status codes are an
 | `AZURE_CLIENT_ID` | Client ID of the user-assigned managed identity used for SQL. Without it, `DefaultAzureCredential`-style developer sign-in is used (`Active Directory Default`). |
 | `SQL_CONNECTION_STRING` | Optional override, e.g. for a local SQL Server. |
 | `ENTRA_TENANT_ID`, `ENTRA_API_CLIENT_ID`, `ENTRA_API_APP_ID_URI` | API app registration. Set by the infrastructure. |
+| `ENTRA_MULTITENANT` | Optional. `true` accepts work or school accounts of any Entra tenant (each token's issuer must match its own `tid`); personal Microsoft accounts are rejected. Requires a multi-tenant app registration. |
 | `SWAGGER_CLIENT_ID` | Client registration used by Swagger UI. Set by the infrastructure. |
 
 The database user for the managed identity needs `SELECT, INSERT, UPDATE` only; see the [database project](../database/README.md).
