@@ -1,0 +1,18 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "UseDevelopmentStorage=true",
+    "FUNCTIONS_WORKER_RUNTIME": "dotnet-isolated",
+    "SQL_SERVER": "<sql-server>.database.windows.net",
+    "SQL_DATABASE": "task_categorisation",
+    "ENTRA_TENANT_ID": "<tenant-id>",
+    "ENTRA_API_CLIENT_ID": "<api-app-registration-client-id>",
+    "ENTRA_API_APP_ID_URI": "api://<tenant-id>/taskcat-<env>-<suffix>",
+    "SWAGGER_CLIENT_ID": "<clients-app-registration-client-id>",
+    "ENTRA_API_CLIENT_SECRET": "<local development only; deployed uses the managed identity for the calendar on-behalf-of flow>"
+  },
+  "Host": {
+    "CORS": "http://localhost:7071,https://localhost:5001",
+    "CORSCredentials": false
+  }
+}
