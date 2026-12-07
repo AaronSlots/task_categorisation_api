@@ -6,6 +6,7 @@ namespace TaskCategorisation.Api.Data;
 public interface ITaskRepository
 {
     Task<IReadOnlyList<TaskItem>> ListAsync(Guid userId, Guid? goalId, string? status, bool? isUrgent, bool? isImportant, CancellationToken ct);
+    Task<int> CountAsync(Guid userId, CancellationToken ct);
     Task<TaskItem?> GetAsync(Guid userId, Guid id, CancellationToken ct);
     Task<(WriteResult Result, TaskItem? Task)> CreateAsync(Guid userId, TaskRequest request, CancellationToken ct);
     Task<(WriteResult Result, TaskItem? Task)> UpdateAsync(Guid userId, Guid id, TaskRequest request, CancellationToken ct);
@@ -22,6 +23,13 @@ public sealed class TaskRepository(ISqlConnectionFactory factory) : ITaskReposit
 
     private const string ActiveGoalExistsOrNone =
         "(@GoalId IS NULL OR EXISTS (SELECT 1 FROM dbo.goals g WHERE g.user_id = @userId AND g.id = @GoalId AND g.deleted_at IS NULL))";
+
+    public async Task<int> CountAsync(Guid userId, CancellationToken ct)
+    {
+        await using var connection = await factory.OpenAsync(ct);
+        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
+            "SELECT COUNT(*) FROM dbo.tasks WHERE user_id = @userId AND deleted_at IS NULL", new { userId }, cancellationToken: ct));
+    }
 
     public async Task<IReadOnlyList<TaskItem>> ListAsync(Guid userId, Guid? goalId, string? status, bool? isUrgent, bool? isImportant, CancellationToken ct)
     {

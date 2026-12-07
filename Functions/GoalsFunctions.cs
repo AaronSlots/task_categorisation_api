@@ -8,10 +8,11 @@ using Microsoft.OpenApi.Models;
 using TaskCategorisation.Api.Auth;
 using TaskCategorisation.Api.Data;
 using TaskCategorisation.Api.Models;
+using TaskCategorisation.Api.Plans;
 
 namespace TaskCategorisation.Api.Functions;
 
-public sealed class GoalsFunctions(IEntraAuthenticator authenticator, IGoalRepository goals)
+public sealed class GoalsFunctions(IEntraAuthenticator authenticator, IGoalRepository goals, IPlanGuard plans)
 {
     private const string Tag = "Goals";
 
@@ -69,6 +70,7 @@ public sealed class GoalsFunctions(IEntraAuthenticator authenticator, IGoalRepos
     [OpenApiResponseWithBody(HttpStatusCode.Created, "application/json", typeof(Goal), Description = "The created goal. The Location header points to it.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, "application/problem+json", typeof(ValidationProblemDetails), Description = "The request body is invalid or the role does not exist.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "Missing or invalid access token.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, "application/problem+json", typeof(ProblemDetails), Description = "The plan's limit on goals is reached. The free plan allows 2 roles, 3 goals and 10 tasks.")]
     public async Task<IActionResult> Create(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "goals")] HttpRequest req,
         CancellationToken ct)
@@ -77,6 +79,8 @@ public sealed class GoalsFunctions(IEntraAuthenticator authenticator, IGoalRepos
         if (!auth.Succeeded) return auth.Failure!;
         var (body, error) = await ApiResults.ReadBodyAsync<GoalRequest>(req, ct);
         if (error is not null) return error;
+        var limited = await plans.CheckCreateAsync(auth, PlanResource.Goal, ct);
+        if (limited is not null) return limited;
         var (result, goal) = await goals.CreateAsync(auth.UserId, body!, ct);
         return result == WriteResult.Ok
             ? new CreatedResult($"/api/goals/{goal!.Id}", goal)

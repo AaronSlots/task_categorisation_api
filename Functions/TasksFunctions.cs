@@ -9,10 +9,11 @@ using TaskCategorisation.Api.Auth;
 using TaskCategorisation.Api.Calendar;
 using TaskCategorisation.Api.Data;
 using TaskCategorisation.Api.Models;
+using TaskCategorisation.Api.Plans;
 
 namespace TaskCategorisation.Api.Functions;
 
-public sealed class TasksFunctions(IEntraAuthenticator authenticator, ITaskRepository tasks, ITaskCalendarSync calendar)
+public sealed class TasksFunctions(IEntraAuthenticator authenticator, ITaskRepository tasks, ITaskCalendarSync calendar, IPlanGuard plans)
 {
     private const string Tag = "Tasks";
 
@@ -83,6 +84,7 @@ public sealed class TasksFunctions(IEntraAuthenticator authenticator, ITaskRepos
     [OpenApiResponseWithBody(HttpStatusCode.Created, "application/json", typeof(TaskItem), Description = "The created task. The Location header points to it.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, "application/problem+json", typeof(ValidationProblemDetails), Description = "The request body is invalid or the goal does not exist.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "Missing or invalid access token.")]
+    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, "application/problem+json", typeof(ProblemDetails), Description = "The plan's limit on tasks is reached. The free plan allows 2 roles, 3 goals and 10 tasks.")]
     public async Task<IActionResult> Create(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "tasks")] HttpRequest req,
         CancellationToken ct)
@@ -92,6 +94,8 @@ public sealed class TasksFunctions(IEntraAuthenticator authenticator, ITaskRepos
         var (body, error) = await ApiResults.ReadBodyAsync<TaskRequest>(req, ct);
         if (error is not null) return error;
         if (body!.AddToCalendar == true && body.ScheduledAt is null) return CalendarNeedsSchedule();
+        var limited = await plans.CheckCreateAsync(auth, PlanResource.Task, ct);
+        if (limited is not null) return limited;
         var (result, task) = await tasks.CreateAsync(auth.UserId, body, ct);
         return result == WriteResult.Ok
             ? new CreatedResult($"/api/tasks/{task!.Id}", await calendar.PushAsync(auth, task, body.AddToCalendar, ct))

@@ -5,6 +5,7 @@ using Microsoft.Extensions.Hosting;
 using TaskCategorisation.Api.Auth;
 using TaskCategorisation.Api.Calendar;
 using TaskCategorisation.Api.Data;
+using TaskCategorisation.Api.Plans;
 
 var host = new HostBuilder()
     .ConfigureFunctionsWebApplication()
@@ -19,6 +20,8 @@ var host = new HostBuilder()
         services.AddSingleton<IRoleRepository, RoleRepository>();
         services.AddSingleton<IGoalRepository, GoalRepository>();
         services.AddSingleton<ITaskRepository, TaskRepository>();
+        services.AddSingleton<IPlanPolicy, UnlimitedPlanPolicy>();
+        services.AddSingleton<IPlanGuard, PlanGuard>();
         services.AddHttpClient();
         services.AddSingleton<ICalendarService, GraphCalendar>();
         services.AddSingleton<ITaskCalendarSync, TaskCalendarSync>();
