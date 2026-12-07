@@ -36,6 +36,13 @@ public sealed class TaskRequest
 
     [OpenApiProperty(Description = "Optional due date and time (ISO 8601 with offset).", Nullable = true)]
     public DateTimeOffset? DueAt { get; set; }
+
+    [OpenApiProperty(Description = "Length of the scheduled slot in minutes (1-1440). Used for the calendar event; defaults to 30 when omitted.", Nullable = true)]
+    [Range(1, 1440)]
+    public int? DurationMinutes { get; set; }
+
+    [OpenApiProperty(Description = "Calendar sync. true: create or update a Microsoft 365 calendar event at scheduledAt (requires scheduledAt). false: remove the task's calendar event. Omit to keep an existing event in step with the schedule without creating a new one.", Nullable = true)]
+    public bool? AddToCalendar { get; set; }
 }
 
 public sealed class TaskItem
@@ -63,6 +70,18 @@ public sealed class TaskItem
 
     [OpenApiProperty(Description = "Due date and time.", Nullable = true)]
     public DateTimeOffset? DueAt { get; set; }
+
+    [OpenApiProperty(Description = "Length of the scheduled slot in minutes.", Nullable = true)]
+    public int? DurationMinutes { get; set; }
+
+    [OpenApiProperty(Description = "ID of the linked Microsoft 365 calendar event, if any.", Nullable = true)]
+    public string? CalendarEventId { get; set; }
+
+    [OpenApiProperty(Description = "Link that opens the calendar event in Outlook on the web, if any.", Nullable = true)]
+    public string? CalendarWebLink { get; set; }
+
+    [OpenApiProperty(Description = "Set when the task was saved but its calendar event could not be synced, for example because the user has not consented to calendar access or has no mailbox. Never stored.", Nullable = true)]
+    public string? CalendarSyncError { get; set; }
 }
 
 public sealed class TaskRequestExample : OpenApiExample<TaskRequest>

@@ -21,7 +21,8 @@ public sealed record AuthResult(
     string? Email = null,
     IReadOnlyList<string>? AppRoles = null,
     IReadOnlyList<string>? Groups = null,
-    IReadOnlyList<string>? DirectoryRoles = null)
+    IReadOnlyList<string>? DirectoryRoles = null,
+    string? AccessToken = null)
 {
     public bool Succeeded => Failure is null;
 }
@@ -109,7 +110,8 @@ public sealed class EntraAuthenticator : IEntraAuthenticator
             userId, null, tenantId,
             identity.FindFirst("name")?.Value,
             identity.FindFirst("preferred_username")?.Value ?? identity.FindFirst("email")?.Value,
-            Values(identity, "roles"), Values(identity, "groups"), Values(identity, "wids"));
+            Values(identity, "roles"), Values(identity, "groups"), Values(identity, "wids"),
+            header["Bearer ".Length..].Trim());
     }
 
     // Multi-tenant mode: the signing keys are shared, so the issuer is only trusted when it names the token's own tenant.

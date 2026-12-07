@@ -3,6 +3,7 @@ using Microsoft.Azure.Functions.Worker.Extensions.OpenApi.Extensions;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using TaskCategorisation.Api.Auth;
+using TaskCategorisation.Api.Calendar;
 using TaskCategorisation.Api.Data;
 
 var host = new HostBuilder()
@@ -18,6 +19,9 @@ var host = new HostBuilder()
         services.AddSingleton<IRoleRepository, RoleRepository>();
         services.AddSingleton<IGoalRepository, GoalRepository>();
         services.AddSingleton<ITaskRepository, TaskRepository>();
+        services.AddHttpClient();
+        services.AddSingleton<ICalendarService, GraphCalendar>();
+        services.AddSingleton<ITaskCalendarSync, TaskCalendarSync>();
     })
     .Build();
 
