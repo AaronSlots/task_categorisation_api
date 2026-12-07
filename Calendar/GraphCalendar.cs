@@ -10,7 +10,7 @@ using TaskCategorisation.Api.Auth;
 
 namespace TaskCategorisation.Api.Calendar;
 
-public sealed record CalendarEvent(string Id, string? WebLink, DateTimeOffset Start, DateTimeOffset End, string? Subject, bool IsCancelled);
+public sealed record CalendarEvent(string Id, string? WebLink, DateTimeOffset Start, DateTimeOffset End, string? Subject, bool IsCancelled, DateTimeOffset? LastModified = null);
 
 /// <summary>The user's calendar cannot be reached: no consent, no mailbox, or the token cannot be exchanged.</summary>
 public sealed class CalendarAccessException(string message, Exception? inner = null) : Exception(message, inner);
@@ -42,7 +42,7 @@ public interface ICalendarService
 public sealed class GraphCalendar : ICalendarService
 {
     private const string GraphBase = "https://graph.microsoft.com/v1.0/me";
-    private const string Select = "id,subject,start,end,webLink,isCancelled";
+    private const string Select = "id,subject,start,end,webLink,isCancelled,lastModifiedDateTime";
     private static readonly string[] GraphScope = ["https://graph.microsoft.com/Calendars.ReadWrite"];
     private const string ExchangeScope = "api://AzureADTokenExchange/.default";
 
@@ -192,7 +192,9 @@ public sealed class GraphCalendar : ICalendarService
         Moment(item.GetProperty("start")),
         Moment(item.GetProperty("end")),
         item.TryGetProperty("subject", out var subject) ? subject.GetString() : null,
-        item.TryGetProperty("isCancelled", out var cancelled) && cancelled.ValueKind == JsonValueKind.True);
+        item.TryGetProperty("isCancelled", out var cancelled) && cancelled.ValueKind == JsonValueKind.True,
+        item.TryGetProperty("lastModifiedDateTime", out var modified) && modified.ValueKind == JsonValueKind.String
+            ? DateTimeOffset.Parse(modified.GetString()!, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal) : null);
 
     // Requested with Prefer: outlook.timezone="UTC", so the value is UTC without an offset.
     private static DateTimeOffset Moment(JsonElement value) => new(

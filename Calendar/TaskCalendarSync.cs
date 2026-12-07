@@ -10,7 +10,7 @@ public interface ITaskCalendarSync
     /// <summary>Pushes the saved task's schedule to the calendar according to the request's addToCalendar flag.</summary>
     Task<TaskItem> PushAsync(AuthResult user, TaskItem task, bool? addToCalendar, CancellationToken ct);
 
-    /// <summary>Pulls the event's current time (and whether it still exists) into the task.</summary>
+    /// <summary>Reconciles the task with its event. The most recent change wins: a newer event time replaces the task's schedule, a newer task schedule is pushed to the event. An event deleted in the calendar is unlinked.</summary>
     Task<TaskItem> PullAsync(AuthResult user, TaskItem task, CancellationToken ct);
 
     Task<IReadOnlyList<TaskItem>> PullAsync(AuthResult user, IReadOnlyList<TaskItem> tasks, CancellationToken ct);
@@ -71,9 +71,21 @@ public sealed class TaskCalendarSync(ICalendarService calendar, ITaskRepository 
             var minutes = (int)Math.Clamp(Math.Round((found.End - found.Start).TotalMinutes), 1, 1440);
             if (task.ScheduledAt?.UtcDateTime != found.Start.UtcDateTime || task.DurationMinutes != minutes)
             {
-                await tasks.SetScheduleAsync(user.UserId, task.Id, found.Start, minutes, ct);
-                task.ScheduledAt = found.Start;
-                task.DurationMinutes = minutes;
+                // The most recent change wins: the task if it was changed after the event (for example a push that failed), otherwise the calendar.
+                if (task.ScheduledAt is { } scheduledAt && task.ScheduleModifiedAt is { } localModified
+                    && found.LastModified is { } eventModified && localModified > eventModified)
+                {
+                    var pushed = await calendar.UpdateAsync(user, task.CalendarEventId, task.Title, scheduledAt, task.DurationMinutes ?? DefaultMinutes, ct);
+                    if (pushed is not null) found = pushed;
+                }
+                else
+                {
+                    var modifiedAt = found.LastModified ?? DateTimeOffset.UtcNow;
+                    await tasks.SetScheduleAsync(user.UserId, task.Id, found.Start, minutes, modifiedAt, ct);
+                    task.ScheduledAt = found.Start;
+                    task.DurationMinutes = minutes;
+                    task.ScheduleModifiedAt = modifiedAt;
+                }
             }
 
             if (found.WebLink != task.CalendarWebLink)

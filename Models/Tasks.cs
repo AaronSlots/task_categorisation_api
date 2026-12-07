@@ -74,6 +74,9 @@ public sealed class TaskItem
     [OpenApiProperty(Description = "Length of the scheduled slot in minutes.", Nullable = true)]
     public int? DurationMinutes { get; set; }
 
+    [OpenApiProperty(Description = "When the schedule last changed, in this app or in the calendar. Calendar sync lets the most recent change win.", Nullable = true)]
+    public DateTimeOffset? ScheduleModifiedAt { get; set; }
+
     [OpenApiProperty(Description = "ID of the linked Microsoft 365 calendar event, if any.", Nullable = true)]
     public string? CalendarEventId { get; set; }
 
