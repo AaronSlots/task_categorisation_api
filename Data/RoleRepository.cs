@@ -6,7 +6,6 @@ namespace TaskCategorisation.Api.Data;
 public interface IRoleRepository
 {
     Task<IReadOnlyList<Role>> ListAsync(Guid userId, CancellationToken ct);
-    Task<int> CountAsync(Guid userId, CancellationToken ct);
     Task<Role?> GetAsync(Guid userId, Guid id, CancellationToken ct);
     Task<Role> CreateAsync(Guid userId, RoleRequest request, CancellationToken ct);
     Task<Role?> UpdateAsync(Guid userId, Guid id, RoleRequest request, CancellationToken ct);
@@ -16,13 +15,6 @@ public interface IRoleRepository
 public sealed class RoleRepository(ISqlConnectionFactory factory) : IRoleRepository
 {
     private const string Columns = "id AS Id, name AS Name, priority AS Priority";
-
-    public async Task<int> CountAsync(Guid userId, CancellationToken ct)
-    {
-        await using var connection = await factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT COUNT(*) FROM dbo.roles WHERE user_id = @userId AND deleted_at IS NULL", new { userId }, cancellationToken: ct));
-    }
 
     public async Task<IReadOnlyList<Role>> ListAsync(Guid userId, CancellationToken ct)
     {

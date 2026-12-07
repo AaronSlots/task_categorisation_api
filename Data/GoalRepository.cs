@@ -6,7 +6,6 @@ namespace TaskCategorisation.Api.Data;
 public interface IGoalRepository
 {
     Task<IReadOnlyList<Goal>> ListAsync(Guid userId, Guid? roleId, string? status, CancellationToken ct);
-    Task<int> CountAsync(Guid userId, CancellationToken ct);
     Task<Goal?> GetAsync(Guid userId, Guid id, CancellationToken ct);
     Task<(WriteResult Result, Goal? Goal)> CreateAsync(Guid userId, GoalRequest request, CancellationToken ct);
     Task<(WriteResult Result, Goal? Goal)> UpdateAsync(Guid userId, Guid id, GoalRequest request, CancellationToken ct);
@@ -19,13 +18,6 @@ public sealed class GoalRepository(ISqlConnectionFactory factory) : IGoalReposit
 
     private const string ActiveRoleExists =
         "EXISTS (SELECT 1 FROM dbo.roles r WHERE r.user_id = @userId AND r.id = @RoleId AND r.deleted_at IS NULL)";
-
-    public async Task<int> CountAsync(Guid userId, CancellationToken ct)
-    {
-        await using var connection = await factory.OpenAsync(ct);
-        return await connection.ExecuteScalarAsync<int>(new CommandDefinition(
-            "SELECT COUNT(*) FROM dbo.goals WHERE user_id = @userId AND deleted_at IS NULL", new { userId }, cancellationToken: ct));
-    }
 
     public async Task<IReadOnlyList<Goal>> ListAsync(Guid userId, Guid? roleId, string? status, CancellationToken ct)
     {

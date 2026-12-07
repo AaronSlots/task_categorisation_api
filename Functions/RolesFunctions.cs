@@ -8,11 +8,10 @@ using Microsoft.OpenApi.Models;
 using TaskCategorisation.Api.Auth;
 using TaskCategorisation.Api.Data;
 using TaskCategorisation.Api.Models;
-using TaskCategorisation.Api.Plans;
 
 namespace TaskCategorisation.Api.Functions;
 
-public sealed class RolesFunctions(IEntraAuthenticator authenticator, IRoleRepository roles, IPlanGuard plans)
+public sealed class RolesFunctions(IEntraAuthenticator authenticator, IRoleRepository roles)
 {
     private const string Tag = "Roles";
 
@@ -53,7 +52,6 @@ public sealed class RolesFunctions(IEntraAuthenticator authenticator, IRoleRepos
     [OpenApiResponseWithBody(HttpStatusCode.Created, "application/json", typeof(Role), Description = "The created role. The Location header points to it.")]
     [OpenApiResponseWithBody(HttpStatusCode.BadRequest, "application/problem+json", typeof(ValidationProblemDetails), Description = "The request body is invalid.")]
     [OpenApiResponseWithoutBody(HttpStatusCode.Unauthorized, Description = "Missing or invalid access token.")]
-    [OpenApiResponseWithBody(HttpStatusCode.Forbidden, "application/problem+json", typeof(ProblemDetails), Description = "The plan's limit on roles is reached. The free plan allows 2 roles, 3 goals and 10 tasks.")]
     public async Task<IActionResult> Create(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = "roles")] HttpRequest req,
         CancellationToken ct)
@@ -62,8 +60,6 @@ public sealed class RolesFunctions(IEntraAuthenticator authenticator, IRoleRepos
         if (!auth.Succeeded) return auth.Failure!;
         var (body, error) = await ApiResults.ReadBodyAsync<RoleRequest>(req, ct);
         if (error is not null) return error;
-        var limited = await plans.CheckCreateAsync(auth, PlanResource.Role, ct);
-        if (limited is not null) return limited;
         var role = await roles.CreateAsync(auth.UserId, body!, ct);
         return new CreatedResult($"/api/roles/{role.Id}", role);
     }
